@@ -1,44 +1,68 @@
-import { openai } from '@ai-sdk/openai';
-import { streamText, UIMessage, convertToModelMessages, tool, stepCountIs } from 'ai';
-import { z } from 'zod';
+import { UIMessage, createUIMessageStreamResponse } from "ai";
+import { Client } from "@langchain/langgraph-sdk";
+import { HumanMessage, AIMessage } from "@langchain/core/messages";
+import {
+  toLangGraphUIMessageStream,
+  LangGraphStreamChunk,
+} from "@/app/lib/langgraph-adapter-v3";
 
 export const maxDuration = 30;
+
+const client = new Client({
+  apiUrl: "http://localhost:2024",
+});
 
 export async function POST(req: Request) {
   const { messages }: { messages: UIMessage[] } = await req.json();
 
-  const result = streamText({
-    model: openai('gpt-5'),
-    messages: convertToModelMessages(messages),
-    stopWhen: stepCountIs(5),
-    tools: {
-      weather: tool({
-        description: 'Get the weather in a location (fahrenheit)',
-        inputSchema: z.object({
-          location: z.string().describe('The location to get the weather for'),
-        }),
-        execute: async ({ location }) => {
-          const temperature = Math.round(Math.random() * (90 - 32) + 32);
-          return {
-            location,
-            temperature,
-          };
-        },
-      }),
-      convertFahrenheitToCelsius: tool({
-        description: 'Convert a temperature in fahrenheit to celsius',
-        inputSchema: z.object({
-          temperature: z.number().describe('The temperature in fahrenheit to convert'),
-        }),
-        execute: async ({ temperature }) => {
-          const celsius = Math.round((temperature - 32) * (5 / 9));
-          return {
-            celsius,
-          };
-        },
-      }),
+  const lcmessages = messages.map((message) =>
+    message.role == "user"
+      ? new HumanMessage(
+          message.parts
+            .map((part) => (part.type === "text" ? part.text : ""))
+            .join("")
+        )
+      : new AIMessage(
+          message.parts
+            .map((part) => (part.type === "text" ? part.text : ""))
+            .join("")
+        )
+  );
+
+  console.log("lc messages:", lcmessages);
+
+  // console.log("assistant:", assistant);
+
+  // const graph = await client.assistants.getGraph(assistant.assistant_id);
+  // const schema = await client.assistants.getSchemas(assistant.assistant_id);
+
+  // console.log("graph:", graph);
+
+  // console.log("callModel Data:", graph.nodes[1]?.data);
+
+  // console.log("schema:", JSON.stringify(schema, null, 2));
+
+  // console.log("data type:", typeof graph.nodes[1]?.data);
+
+  const asyncGenerator = client.runs.stream(null, "agent", {
+    input: { messages: [...lcmessages] },
+    streamMode: ["messages-tuple"],
+  });
+
+  const stream = new ReadableStream<LangGraphStreamChunk>({
+    async start(controller) {
+      for await (const chunk of asyncGenerator) {
+        console.log("Stream event:", {
+          event: chunk.event,
+          data: JSON.stringify(chunk.data),
+        });
+        controller.enqueue(chunk);
+      }
+      controller.close();
     },
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toLangGraphUIMessageStream(stream),
+  });
 }
