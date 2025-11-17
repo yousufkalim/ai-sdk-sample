@@ -36,6 +36,7 @@ import { CopyIcon, GlobeIcon, RefreshCcwIcon } from 'lucide-react';
 import { Source, Sources, SourcesContent, SourcesTrigger } from '@/components/ai-elements/sources';
 import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/components/ai-elements/reasoning';
 import { Loader } from '@/components/ai-elements/loader';
+import { Tool, ToolContent, ToolHeader, ToolInput, ToolOutput } from '@/components/ai-elements/tool';
 
 const models = [
   {
@@ -139,6 +140,48 @@ const ChatBotDemo = () => {
                           <ReasoningContent>{part.text}</ReasoningContent>
                         </Reasoning>
                       );
+                    case 'tool-get_weather': {
+                      const { toolCallId, state, input, output, errorText } = part;
+                      const showInput = state === 'input-available' && Boolean(input);
+                      const showOutput =
+                        (state === 'output-available' || state === 'output-error') &&
+                        (output || errorText);
+
+                      return (
+                        <Tool defaultOpen key={toolCallId}>
+                          <ToolHeader type={part.type} state={state} />
+                          {(showInput || showOutput) && (
+                            <ToolContent>
+                              {showInput && <ToolInput input={input} />}
+                              {showOutput && (
+                                <ToolOutput output={output} errorText={errorText} />
+                              )}
+                            </ToolContent>
+                          )}
+                        </Tool>
+                      );
+                    }
+                    case 'tool-tavily_search_results_json': {
+                      const { toolCallId, state, input, output, errorText } = part;
+                      const showInput = state === 'input-available' && Boolean(input);
+                      const showOutput =
+                        (state === 'output-available' || state === 'output-error') &&
+                        (output || errorText);
+                      return (
+                        <Tool defaultOpen key={toolCallId}>
+                          <ToolHeader type={part.type} state={state} />
+                          {(showInput || showOutput) && (
+                            <ToolContent>
+                              {showInput && <ToolInput input={input} />}
+                              {showOutput && (
+                                <ToolOutput output={output} errorText={errorText} />
+                              )}
+                            </ToolContent>
+                          )}
+                        </Tool>
+                      );
+                    }
+
                     default:
                       return null;
                   }
